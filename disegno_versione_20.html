@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disegno Pro - Suite Completa</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script>
+        if (typeof window.jspdf === 'undefined') {
+            document.write('<script src="jspdf.umd.min.js"><\/script>');
+        }
+    </script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: #d1d1d1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+        /* TOOLBAR */
+        .toolbar {
+            background-color: #f3f2f1;
+            border-bottom: 1px solid #aaa;
+            padding: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            z-index: 100;
+            justify-content: center;
+        }
+
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            border-right: 1px solid #ccc;
+            padding-right: 10px;
+        }
+
+        button, select {
+            padding: 6px 10px;
+            border: 1px solid #999;
+            background: white;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 13px;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        button:hover { background-color: #e1dfdd; }
+        button.active { background-color: #0078d4 !important; color: white !important; }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* AREA DI LAVORO */
+        #viewport {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: auto;
+            padding: 20px;
+            background-color: #bcbcbc;
+        }
+
+        #canvas-container {
+            position: relative;
+            background-color: white;
+            box-shadow: 0 0 30px rgba(0,0,0,0.3);
+        }
+
+        canvas { position: absolute; top: 0; left: 0; }
+        
+        #canvas-temp { 
+            z-index: 5; 
+            cursor: crosshair; 
+            touch-action: none; 
+            opacity: 0; 
+        } 
+
+        /* EDITOR FLOTTANTI */
+        #floating-text-box, #floating-img-box {
+            position: absolute; 
+            display: none; 
+            z-index: 20;
+            background: rgba(255,255,255,0.9); 
+            border: 2px dashed #0078d4; 
+            padding: 5px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        #floating-img-box { 
+            border-color: #ff4500; 
+            pointer-events: none; 
+        }
+
+        .floating-controls {
+            position: absolute; 
+            top: -40px; 
+            left: 0; 
+            display: flex; 
+            gap: 4px;
+            background: #eee; 
+            padding: 4px; 
+            border: 1px solid #ccc; 
+            border-radius: 4px; 
+            pointer-events: auto;
+        }
+
+        .drag-handle { 
+            cursor: move; 
+            background: #333; 
+            color: white; 
+            padding: 2px 8px; 
+            border-radius: 3px; 
+            font-size: 12px; 
+            /* Fix per trascinamento fluido su Mobile */
+            touch-action: none; 
+            user-select: none;
+        }
+        
+        /* Allungamento barra resize su Mobile */
+        #imgResize {
+            width: 160px;
+        }
+        
+        textarea { 
+            background: transparent; 
+            border: none; 
+            outline: none; 
+            resize: none; 
+            width: 100%; 
+            font-family: Arial; 
+        }
+
+        .page-manager { 
+            background: #e1dfdd; 
+            padding: 5px; 
+            display: flex; 
+            justify-content: center; 
+            gap: 10px; 
+            align-items: center; 
+            font-size: 13px; 
+            border-bottom: 1px solid #aaa; 
+        }
+    </style>
+</head>
+<body>
+
+    <div class="toolbar">
+        <div class="tool-group">
+            <button id="btnUndo" title="Annulla (Ctrl+Z)">↩️</button>
+            <button id="btnRedo" title="Ripristina (Ctrl+Y)" disabled>↪️</button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btnMouse" title="Muovi/Seleziona">🖱️</button>
+            <button id="btnBrush" class="active" title="Pennello Base">✏️</button>
+            <button id="btnWatercolor" title="Acquerello Sfumato">🖌️</button>
+            <button id="btnHighlighter" title="Evidenziatore Libero">🖍️</button>
+            <button id="btnHighlighterLine" title="Evidenziatore Dritto (Per Testo)">📏🖍️</button>
+            <button id="btnBucket" title="Secchio di Vernice">🪣 Secchio</button>
+            <button id="btnEraser" title="Gomma">🧼</button>
+            <button id="btnLine" title="Linea Retta Libera">📏</button>
+            <button id="btnCircle" title="Cerchio">⭕</button>
+            <button id="btnText" title="Inserisci Testo">T</button>
+            <button id="btnEyedropper" title="Pipetta (Prendi Colore)">💧</button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btnStamp" title="Timbri Rapidi">🏷️</button>
+            <select id="stampType" style="padding: 4px; height: 30px;">
+                <option value="✅">✅ Spunta</option>
+                <option value="❌">❌ Errore</option>
+                <option value="➡️">➡️ Freccia</option>
+                <option value="NUM">🔢 Numero Prog.</option>
+            </select>
+            <button id="btnResetNum" title="Azzera Numeri">🔄</button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btnGrid">🔳 Griglia</button>
+            <input type="number" id="gridX" value="50" style="width:45px" title="Larghezza Cella">
+            <input type="number" id="gridY" value="50" style="width:45px" title="Altezza Cella">
+        </div>
+
+        <div class="tool-group" style="border:none">
+            <select id="paperFormat" style="height: 30px;">
+                <option value="A4">A4</option>
+                <option value="A3">A3</option>
+                <option value="A2">A2</option>
+                <option value="custom">Manuale</option>
+            </select>
+            <button onclick="setSize()">Set Foglio</button>
+            
+            <input type="color" id="colorPicker" value="#000000" style="height: 30px; margin-left: 5px;">
+            <input type="range" id="sizePicker" min="1" max="50" value="5" style="width:60px">
+            
+            <button onclick="document.getElementById('uploadImg').click()" style="background:#0078d4; color:white;">🖼️ +Foto</button>
+            <input type="file" id="uploadImg" hidden accept="image/*">
+            
+            <button id="btnSaveProject" style="background:#5c2d91; color:white;">💾 Salva JSON</button>
+            <button onclick="document.getElementById('loadProject').click()" style="background:#fff;">📂 Carica JSON</button>
+            <input type="file" id="loadProject" hidden accept=".json">
+            
+            <button id="btnExportPDF" style="background:#dc3545; color:white;">📄 PDF</button>
+            <button id="btnExportPNG" style="background:#ffc107; color:black; margin-left: 5px;">🖼️ PNG</button>
+
+        </div>
+    </div>
+
+    <div class="page-manager">
+        <button onclick="changePage(-1)">◀ Pagina Precedente</button>
+        <span id="pageDisplay">Pagina 1 / 1</span>
+        <button onclick="changePage(1)">Pagina Successiva ▶</button>
+        <button onclick="addPage()" style="border-style: dashed;">+ Aggiungi Foglio</button>
+        <span id="autoSaveIndicator" style="color: #28a745; font-size: 11px; margin-left: 10px; display: none;">Salvato!</span>
+    </div>
+
+    <div id="viewport">
+        <div id="canvas-container">
+            <canvas id="canvas-main"></canvas>
+            <canvas id="canvas-temp"></canvas>
+            
+            <div id="floating-text-box">
+                <div class="floating-controls">
+                    <div class="drag-handle" id="textDragHandle">✥ Muovi</div>
+                    <button onclick="saveTextObject()" style="background:#28a745;color:white">OK</button>
+                    <button onclick="deleteTextObject()" style="background:#dc3545;color:white">Elimina</button>
+                </div>
+                <textarea id="textInput" placeholder="Scrivi qui..."></textarea>
+            </div>
+
+            <div id="floating-img-box">
+                <div class="floating-controls">
+                    <div class="drag-handle" id="imgDragHandle">✥ Muovi</div>
+                    <input type="range" id="imgResize" min="10" max="2000" value="100" title="Ridimensiona">
+                    <button onclick="saveImageObject()" style="background:#28a745;color:white">OK</button>
+                    <button onclick="deleteImageObject()" style="background:#dc3545;color:white">Elimina</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const mainCanvas = document.getElementById('canvas-main');
+    const mctx = mainCanvas.getContext('2d');
+    
+    const tempCanvas = document.getElementById('canvas-temp');
+    const tctx = tempCanvas.getContext('2d');
+    
+    const drawCanvas = document.createElement('canvas');
+    const dctx = drawCanvas.getContext('2d');
+    
+    const container = document.getElementById('canvas-container');
+    
+    let tool = 'brush';
+    let isDrawing = false;
+    let startX, startY, lastX, lastY;
+    let strokePoints = [];
+    
+    let pages = [{ drawData: null, texts: [], images: [] }];
+    let currentPage = 0;
+    
+    let undoStack = [];
+    let redoStack = [];
+    
+    let showGrid = false;
+    let stampCounter = 1;
+
+    // --- SETUP INIZIALE ---
+    function setSize() {
+        let w, h;
+        let fmt = document.getElementById('paperFormat').value;
+        
+        if (fmt === 'A4') { w = 794; h = 1123; }
+        else if (fmt === 'A3') { w = 1123; h = 1587; }
+        else if (fmt === 'A2') { w = 1587; h = 2245; }
+        else {
+            w = parseInt(prompt("Larghezza (px):", "800")) || 800;
+            h = parseInt(prompt("Altezza (px):", "600")) || 600;
+        }
+        
+        container.style.width = w + 'px'; 
+        container.style.height = h + 'px';
+        
+        mainCanvas.width = w; mainCanvas.height = h;
+        tempCanvas.width = w; tempCanvas.height = h;
+        drawCanvas.width = w; drawCanvas.height = h;
+        
+        dctx.fillStyle = "white"; 
+        dctx.fillRect(0, 0, w, h);
+        
+        saveHistory(); 
+        render();
+    }
+
+    // --- AUTO-SAVE OFFLINE ---
+    function autoSave() {
+        saveCurrentPageState(); 
+        try {
+            const dataToSave = pages.map(p => ({ 
+                drawData: p.drawData, 
+                texts: p.texts, 
+                images: p.images.map(i => ({ ...i, el: null })) 
+            }));
+            
+            localStorage.setItem('disegnoPro_autosave', JSON.stringify(dataToSave));
+            
+            const indicator = document.getElementById('autoSaveIndicator');
+            indicator.style.display = 'inline';
+            setTimeout(() => { 
+                indicator.style.display = 'none'; 
+            }, 1000);
+        } catch(e) {
+            console.error("Errore durante l'auto-salvataggio:", e);
+        }
+    }
+
+    function checkAutoSave() {
+        const saved = localStorage.getItem('disegnoPro_autosave');
+        if (saved) {
+            if (confirm("Ho trovato un progetto non salvato. Vuoi ripristinarlo?")) {
+                try { 
+                    pages = JSON.parse(saved); 
+                    currentPage = 0; 
+                    loadPageState(); 
+                } catch(err) {
+                    console.error("Errore nel ripristino:", err);
+                }
+            } else {
+                localStorage.removeItem('disegnoPro_autosave');
+            }
+        }
+    }
+
+    // --- GESTIONE STORIA (UNDO/REDO) ---
+    function saveHistory() {
+        const state = {
+            drawData: drawCanvas.toDataURL(),
+            texts: JSON.parse(JSON.stringify(pages[currentPage].texts)),
+            images: pages[currentPage].images.map(i => ({...i, el: null}))
+        };
+        
+        undoStack.push(state);
+        
+        if(undoStack.length > 30) {
+            undoStack.shift(); // Mantiene un massimo di 30 azioni in memoria
+        }
+        
+        redoStack = []; 
+        updateUndoButtons();
+        autoSave();
+    }
+
+    function undo() {
+        if (undoStack.length <= 1) return;
+        redoStack.push(undoStack.pop());
+        applyState(undoStack[undoStack.length - 1]);
+    }
+
+    function redo() {
+        if (redoStack.length === 0) return;
+        const state = redoStack.pop();
+        undoStack.push(state);
+        applyState(state);
+    }
+
+    function applyState(state) {
+        const img = new Image();
+        img.onload = () => {
+            dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+            dctx.drawImage(img, 0, 0);
+            pages[currentPage].texts = state.texts;
+            pages[currentPage].images = state.images;
+            updateUndoButtons(); 
+            render(); 
+            autoSave();
+        };
+        img.src = state.drawData;
+    }
+
+    function updateUndoButtons() {
+        document.getElementById('btnUndo').disabled = undoStack.length <= 1;
+        document.getElementById('btnRedo').disabled = redoStack.length === 0;
+    }
+
+    // --- RENDER MOTORE ---
+    function render(showTemp = false) {
+        mctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+        mctx.drawImage(drawCanvas, 0, 0);
+        
+        if (showGrid) {
+            drawGrid();
+        }
+
+        // Disegna Immagini
+        pages[currentPage].images.forEach((img, i) => {
+            if (i === selectedImageIndex && floatingImgBox.style.display === 'block') return;
+            
+            if (!img.el) { 
+                img.el = new Image(); 
+                img.el.src = img.data; 
+                img.el.onload = () => render(); 
+            } else { 
+                mctx.drawImage(img.el, img.x, img.y, img.w, img.h); 
+            }
+        });
+
+        // Disegna Testi
+        pages[currentPage].texts.forEach((t, i) => {
+            if (i === selectedTextIndex && floatingTextBox.style.display === 'block') return;
+            
+            mctx.fillStyle = t.color; 
+            const fs = t.size * 2; 
+            mctx.font = `${fs}px Arial`;
+            
+            t.content.split('\n').forEach((line, j) => { 
+                mctx.fillText(line, t.x, t.y + (j * fs * 1.2) + fs); 
+            });
+        });
+
+        // Mostra il layer temporaneo con le trasparenze corrette MENTRE si disegna
+        if (showTemp) {
+            mctx.save();
+            if (tool === 'highlighter' || tool === 'highlighter-line') {
+                mctx.globalAlpha = 0.3;
+                mctx.globalCompositeOperation = "multiply";
+            } else if (tool === 'watercolor') {
+                mctx.globalAlpha = 0.2;
+                mctx.globalCompositeOperation = "multiply";
+            }
+            mctx.drawImage(tempCanvas, 0, 0);
+            mctx.restore();
+        }
+    }
+
+    function drawGrid() {
+        const gx = parseInt(document.getElementById('gridX').value) || 50;
+        const gy = parseInt(document.getElementById('gridY').value) || 50;
+        
+        mctx.beginPath(); 
+        mctx.strokeStyle = "rgba(0,0,0,0.1)"; 
+        mctx.lineWidth = 0.5;
+        
+        for (let x = 0; x <= mainCanvas.width; x += gx) { 
+            mctx.moveTo(x, 0); 
+            mctx.lineTo(x, mainCanvas.height); 
+        }
+        for (let y = 0; y <= mainCanvas.height; y += gy) { 
+            mctx.moveTo(0, y); 
+            mctx.lineTo(mainCanvas.width, y); 
+        }
+        mctx.stroke();
+    }
+
+    // --- GESTIONE PAGINE ---
+    function addPage() { 
+        saveCurrentPageState(); 
+        pages.push({ drawData: null, texts: [], images: [] }); 
+        currentPage = pages.length - 1; 
+        loadPageState(); 
+    }
+    
+    function changePage(dir) { 
+        let newP = currentPage + dir; 
+        if (newP >= 0 && newP < pages.length) { 
+            saveCurrentPageState(); 
+            currentPage = newP; 
+            loadPageState(); 
+        } 
+    }
+    
+    function saveCurrentPageState() { 
+        pages[currentPage].drawData = drawCanvas.toDataURL(); 
+    }
+    
+    function loadPageState() {
+        closeAll(); 
+        undoStack = []; 
+        redoStack = []; 
+        updateUndoButtons();
+        
+        dctx.fillStyle = "white"; 
+        dctx.fillRect(0, 0, drawCanvas.width, drawCanvas.height);
+        
+        if (pages[currentPage].drawData) {
+            const img = new Image();
+            img.onload = () => { 
+                dctx.drawImage(img, 0, 0); 
+                render(); 
+                saveHistory(); 
+            };
+            img.src = pages[currentPage].drawData;
+        } else { 
+            render(); 
+            saveHistory(); 
+        }
+        document.getElementById('pageDisplay').innerText = `Pagina ${currentPage + 1} / ${pages.length}`;
+    }
+
+    // --- FUNZIONE PIPETTA ---
+    function pickColor(x, y) {
+        // Legge il singolo pixel dal canvas principale (che include disegni, foto e testi)
+        const pixelData = mctx.getImageData(x, y, 1, 1).data;
+        
+        // Salta la lettura se si è fuori dai limiti o su trasparenza totale
+        if (pixelData[3] === 0) return; 
+        
+        // Converte i valori RGB in formato esadecimale (HEX)
+        const hex = "#" + (1 << 24 | pixelData[0] << 16 | pixelData[1] << 8 | pixelData[2]).toString(16).slice(1);
+        
+        // Aggiorna il selettore colore dell'interfaccia
+        document.getElementById('colorPicker').value = hex;
+    }
+
+    // --- INTERAZIONE MOUSE/TOUCH ---
+    tempCanvas.onpointerdown = (e) => {
+        const x = e.offsetX;
+        const y = e.offsetY;
+
+        if (tool === 'bucket') {
+            const color = document.getElementById('colorPicker').value;
+            // Eseguiamo il secchio arrotondando le coordinate a numeri interi
+            applyBucketFill(Math.floor(x), Math.floor(y), color);
+            return; // Blocca il disegno di linee indesiderate
+        }
+        
+        if (tool === 'mouse') {
+            selectedTextIndex = pages[currentPage].texts.findIndex(t => x>=t.x && x<=t.x+t.width && y>=t.y && y<=t.y+t.height);
+            if (selectedTextIndex !== -1) {
+                return openTextEditor(pages[currentPage].texts[selectedTextIndex]);
+            }
+            
+            selectedImageIndex = pages[currentPage].images.findIndex(i => x>=i.x && x<=i.x+i.w && y>=i.y && y<=i.y+i.h);
+            if (selectedImageIndex !== -1) {
+                return openImageEditor(pages[currentPage].images[selectedImageIndex]);
+            }
+            
+            closeAll(); 
+            return;
+        }
+        
+        if (tool === 'text') {
+            return openTextEditor({
+                x: x, 
+                y: y, 
+                content: "", 
+                color: document.getElementById('colorPicker').value, 
+                size: document.getElementById('sizePicker').value
+            });
+        }
+        
+        if (tool === 'stamp') {
+            const stampType = document.getElementById('stampType').value;
+            let textToStamp = stampType === 'NUM' ? `(${stampCounter++})` : stampType;
+            
+            dctx.font = `bold ${document.getElementById('sizePicker').value * 4}px Arial`;
+            dctx.fillStyle = document.getElementById('colorPicker').value;
+            dctx.textAlign = 'center'; 
+            dctx.textBaseline = 'middle';
+            
+            dctx.fillText(textToStamp, x, y);
+            
+            dctx.textAlign = 'start'; 
+            dctx.textBaseline = 'alphabetic';
+            
+            saveHistory(); 
+            render(); 
+            return;
+        }
+
+        if (tool === 'eyedropper') {
+            isDrawing = true; 
+            pickColor(x, y);
+            return;
+        }
+
+        isDrawing = true; 
+        startX = x; 
+        startY = y;
+        lastX = x; 
+        lastY = y;
+        strokePoints = [{x, y}];
+    };
+
+    tempCanvas.onpointermove = (e) => {
+        if (!isDrawing) return;
+        
+        const x = e.offsetX;
+        const y = e.offsetY;
+        const color = document.getElementById('colorPicker').value;
+        const size = document.getElementById('sizePicker').value;
+        
+        if (tool === 'eyedropper') {
+            pickColor(x, y);
+            return;
+        }
+        
+        // Pennello e Gomma
+        if (tool === 'brush' || tool === 'eraser') {
+            dctx.lineWidth = size; 
+            dctx.lineCap = "round"; 
+            dctx.lineJoin = "round";
+            dctx.strokeStyle = tool === 'eraser' ? '#FFFFFF' : color;
+            dctx.globalAlpha = 1.0;
+            dctx.globalCompositeOperation = "source-over";
+            
+            dctx.beginPath();
+            dctx.moveTo(lastX, lastY);
+            dctx.lineTo(x, y);
+            dctx.stroke();
+            
+            lastX = x; 
+            lastY = y;
+            render();
+        } 
+        // Evidenziatori e Acquerello
+        else if (tool === 'highlighter' || tool === 'highlighter-line' || tool === 'watercolor') {
+            strokePoints.push({x, y});
+            
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tctx.lineWidth = size;
+            tctx.lineCap = "round"; 
+            tctx.lineJoin = "round";
+            tctx.strokeStyle = color;
+            
+            if (tool === 'watercolor') {
+                tctx.shadowBlur = size / 1.5;
+                tctx.shadowColor = color;
+            } else {
+                tctx.shadowBlur = 0;
+            }
+            
+            tctx.beginPath();
+            tctx.moveTo(strokePoints[0].x, strokePoints[0].y);
+            
+            if (tool === 'highlighter-line') {
+                tctx.lineTo(x, strokePoints[0].y); 
+            } else {
+                for (let i = 1; i < strokePoints.length; i++) {
+                    tctx.lineTo(strokePoints[i].x, strokePoints[i].y);
+                }
+            }
+            tctx.stroke();
+            render(true); 
+        } 
+        // Forme geometriche
+        else {
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tctx.strokeStyle = color; 
+            tctx.lineWidth = size; 
+            tctx.beginPath();
+            
+            if (tool === 'line') { 
+                tctx.moveTo(startX, startY); 
+                tctx.lineTo(x, y); 
+            }
+            else if (tool === 'circle') { 
+                const radius = Math.sqrt((x-startX)**2 + (y-startY)**2);
+                tctx.arc(startX, startY, radius, 0, Math.PI * 2); 
+            }
+            tctx.stroke();
+            render(true);
+        }
+    };
+
+    tempCanvas.onpointerup = (e) => {
+        if (!isDrawing) return;
+        isDrawing = false;
+        
+        const x = e.offsetX;
+        const y = e.offsetY;
+        const color = document.getElementById('colorPicker').value;
+        const size = document.getElementById('sizePicker').value;
+        if (tool === 'eyedropper') {
+            // Ritorna in automatico al pennello principale dopo aver scelto il colore
+            setTool('brush', 'btnBrush');
+            return;
+        }
+
+
+        // Fissaggio trasparenze su tela principale
+        if (tool === 'highlighter' || tool === 'highlighter-line' || tool === 'watercolor') {
+            dctx.save();
+            
+            if (tool === 'highlighter' || tool === 'highlighter-line') {
+                dctx.globalAlpha = 0.3; 
+                dctx.globalCompositeOperation = "multiply";
+            } else if (tool === 'watercolor') {
+                dctx.globalAlpha = 0.2; 
+                dctx.globalCompositeOperation = "multiply";
+            }
+            
+            dctx.drawImage(tempCanvas, 0, 0);
+            dctx.restore();
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+        } 
+        // Fissaggio forme geometriche
+        else if (tool === 'line' || tool === 'circle') {
+            dctx.save();
+            dctx.globalAlpha = 1.0;
+            dctx.globalCompositeOperation = "source-over";
+            dctx.strokeStyle = color; 
+            dctx.lineWidth = size;
+            
+            dctx.beginPath();
+            if (tool === 'line') { 
+                dctx.moveTo(startX, startY); 
+                dctx.lineTo(x, y); 
+            } else { 
+                const radius = Math.sqrt((x-startX)**2 + (y-startY)**2);
+                dctx.arc(startX, startY, radius, 0, Math.PI * 2); 
+            }
+            
+            dctx.stroke();
+            dctx.restore();
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+        }
+        
+        saveHistory(); 
+        render();
+    };
+
+    // --- LOGICA TESTO E IMMAGINI ---
+    const floatingTextBox = document.getElementById('floating-text-box');
+    const textInput = document.getElementById('textInput');
+    const floatingImgBox = document.getElementById('floating-img-box');
+    const imgResize = document.getElementById('imgResize');
+    
+    let selectedTextIndex = null;
+    let selectedImageIndex = null;
+
+    function openTextEditor(t) {
+        floatingTextBox.style.display = 'block'; 
+        floatingTextBox.style.left = t.x + 'px'; 
+        floatingTextBox.style.top = t.y + 'px';
+        
+        textInput.value = t.content; 
+        textInput.style.color = t.color; 
+        textInput.style.fontSize = (t.size * 2) + 'px';
+        
+        setTimeout(() => { textInput.focus(); }, 50); 
+        render();
+    }
+    
+    function saveTextObject() {
+        const obj = { 
+            content: textInput.value, 
+            x: parseInt(floatingTextBox.style.left), 
+            y: parseInt(floatingTextBox.style.top), 
+            color: textInput.style.color, 
+            size: parseInt(textInput.style.fontSize) / 2, 
+            width: floatingTextBox.offsetWidth, 
+            height: floatingTextBox.offsetHeight 
+        };
+        
+        if (selectedTextIndex !== null) {
+            pages[currentPage].texts[selectedTextIndex] = obj; 
+        } else {
+            pages[currentPage].texts.push(obj);
+        }
+        
+        closeAll(); 
+        saveHistory();
+    }
+    
+    function deleteTextObject() { 
+        if (selectedTextIndex !== null) {
+            pages[currentPage].texts.splice(selectedTextIndex, 1); 
+        }
+        closeAll(); 
+        saveHistory(); 
+    }
+
+    function openImageEditor(img) {
+        floatingImgBox.style.display = 'block'; 
+        floatingImgBox.style.left = img.x + 'px'; 
+        floatingImgBox.style.top = img.y + 'px';
+        floatingImgBox.style.width = img.w + 'px'; 
+        floatingImgBox.style.height = img.h + 'px'; 
+        
+        imgResize.value = img.w; 
+        render();
+    }
+    
+    imgResize.addEventListener('input', (e) => {
+        if (selectedImageIndex === null) return;
+        const newW = parseInt(e.target.value);
+        const img = pages[currentPage].images[selectedImageIndex];
+        floatingImgBox.style.width = newW + 'px'; 
+        floatingImgBox.style.height = newW * (img.origH / img.origW) + 'px';
+    });
+    
+    function saveImageObject() {
+        const img = pages[currentPage].images[selectedImageIndex];
+        img.x = parseInt(floatingImgBox.style.left); 
+        img.y = parseInt(floatingImgBox.style.top);
+        img.w = parseInt(imgResize.value); 
+        img.h = img.w * (img.origH / img.origW);
+        closeAll(); 
+        saveHistory();
+    }
+    
+    function deleteImageObject() { 
+        if (selectedImageIndex !== null) {
+            pages[currentPage].images.splice(selectedImageIndex, 1); 
+        }
+        closeAll(); 
+        saveHistory(); 
+    }
+
+    // --- CARICAMENTO, SALVATAGGIO E PDF ---
+    document.getElementById('uploadImg').onchange = (e) => {
+        const file = e.target.files[0]; 
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min((drawCanvas.width * 0.5) / img.width, (drawCanvas.height * 0.5) / img.height);
+                const w = img.width * scale;
+                const h = img.height * scale;
+                
+                pages[currentPage].images.push({ 
+                    data: ev.target.result, 
+                    x: (drawCanvas.width - w) / 2, 
+                    y: (drawCanvas.height - h) / 2, 
+                    w: w, 
+                    h: h, 
+                    origW: img.width, 
+                    origH: img.height, 
+                    el: img 
+                });
+                
+                saveHistory(); 
+                render();
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    };
+
+    document.getElementById('btnSaveProject').onclick = () => {
+        saveCurrentPageState();
+        const data = JSON.stringify(pages.map(p => ({ 
+            drawData: p.drawData, 
+            texts: p.texts, 
+            images: p.images.map(i => ({ ...i, el: null })) 
+        })));
+        
+        const a = document.createElement('a'); 
+        a.href = URL.createObjectURL(new Blob([data], {type: "application/json"})); 
+        a.download = "progetto_disegno_pro.json"; 
+        a.click();
+    };
+
+    document.getElementById('loadProject').onchange = (e) => {
+        const file = e.target.files[0]; 
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = (ev) => { 
+            try { 
+                pages = JSON.parse(ev.target.result); 
+                currentPage = 0; 
+                loadPageState(); 
+            } catch(err) { 
+                alert("Il file JSON non è valido o è corrotto!"); 
+            } 
+        };
+        reader.readAsText(file);
+    };
+
+    document.getElementById('btnExportPDF').onclick = async () => {
+        if (typeof window.jspdf === 'undefined') {
+            return alert("Libreria PDF offline non caricata. Assicurati di avere il file jspdf.umd.min.js nella cartella.");
+        }
+        
+        const tempGrid = showGrid; 
+        showGrid = false; 
+        saveCurrentPageState(); 
+        
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ 
+            orientation: mainCanvas.width > mainCanvas.height ? 'l' : 'p', 
+            unit: 'px', 
+            format: [mainCanvas.width, mainCanvas.height] 
+        });
+        
+        const originalPage = currentPage; 
+
+        for (let i = 0; i < pages.length; i++) {
+            currentPage = i; 
+            loadPageState(); 
+            await new Promise(r => setTimeout(r, 100)); // Breve pausa per permettere il render
+            
+            if (i > 0) {
+                pdf.addPage([mainCanvas.width, mainCanvas.height]);
+            }
+            pdf.addImage(mainCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, mainCanvas.width, mainCanvas.height);
+        }
+        
+        currentPage = originalPage; 
+        loadPageState(); 
+        showGrid = tempGrid; 
+        render();
+        
+        pdf.save('Documento_DisegnoPro.pdf');
+    };
+
+    // --- FUNZIONE SECCHIO DI VERNICE (FLOOD FILL) ---
+    function applyBucketFill(startX, startY, fillColor) {
+        // 1. Convertiamo il colore in formato RGB
+        let r, g, b, a = 255;
+        if (fillColor.startsWith('#')) {
+            let hex = fillColor.replace('#', '');
+            if (hex.length === 3) hex = hex.split('').map(c => c+c).join('');
+            r = parseInt(hex.substring(0,2), 16);
+            g = parseInt(hex.substring(2,4), 16);
+            b = parseInt(hex.substring(4,6), 16);
+        } else {
+            r = 0; g = 0; b = 0; 
+        }
+
+        // Lavoriamo su drawCanvas (dctx) per salvare permanentemente il disegno
+        const canvasData = dctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height);
+        const data = canvasData.data;
+        const targetColorPos = (startY * drawCanvas.width + startX) * 4;
+        
+        const startR = data[targetColorPos];
+        const startG = data[targetColorPos + 1];
+        const startB = data[targetColorPos + 2];
+        const startA = data[targetColorPos + 3];
+
+        // Se clicchiamo sullo stesso colore, non facciamo nulla per evitare crash
+        if (startR === r && startG === g && startB === b && startA === a) return;
+
+        const stack = [[startX, startY]];
+        const width = drawCanvas.width;
+        const height = drawCanvas.height;
+
+        // Tolleranza per gestire i bordi semitrasparenti (pennello/evidenziatore)
+        const tolerance = 65; 
+
+        function matchStartColor(pixelPos) {
+            const dr = data[pixelPos] - startR;
+            const dg = data[pixelPos + 1] - startG;
+            const db = data[pixelPos + 2] - startB;
+            const da = data[pixelPos + 3] - startA;
+            return (dr * dr + dg * dg + db * db + da * da) <= tolerance * tolerance;
+        }
+
+        function colorPixel(pixelPos) {
+            data[pixelPos] = r;
+            data[pixelPos + 1] = g;
+            data[pixelPos + 2] = b;
+            data[pixelPos + 3] = a; 
+        }
+
+        // Algoritmo Flood Fill ottimizzato
+        while (stack.length > 0) {
+            const [x, y] = stack.pop();
+            let currentY = y;
+            let pixelPos = (currentY * width + x) * 4;
+
+            while (currentY >= 0 && matchStartColor(pixelPos)) {
+                currentY--;
+                pixelPos -= width * 4;
+            }
+            pixelPos += width * 4;
+            currentY++;
+
+            let reachLeft = false;
+            let reachRight = false;
+
+            while (currentY < height && matchStartColor(pixelPos)) {
+                colorPixel(pixelPos);
+
+                if (x > 0) {
+                    if (matchStartColor(pixelPos - 4)) {
+                        if (!reachLeft) { stack.push([x - 1, currentY]); reachLeft = true; }
+                    } else if (reachLeft) { reachLeft = false; }
+                }
+
+                if (x < width - 1) {
+                    if (matchStartColor(pixelPos + 4)) {
+                        if (!reachRight) { stack.push([x + 1, currentY]); reachRight = true; }
+                    } else if (reachRight) { reachRight = false; }
+                }
+
+                currentY++;
+                pixelPos += width * 4;
+            }
+        }
+        
+        // Applichiamo i pixel colorati su drawCanvas
+        dctx.putImageData(canvasData, 0, 0);
+        
+        // Salviamo lo stato nella cronologia (permette l'Undo) e aggiorniamo lo schermo
+        saveHistory(); 
+        render();
+    }
+
+
+
+
+    document.getElementById('btnExportPNG').onclick = async () => {
+        // 1. Chiede all'utente quale pagina esportare
+        let userInput = prompt(`Quale pagina vuoi salvare come PNG? (Scegli da 1 a ${pages.length})`, currentPage + 1);
+        
+        // Se l'utente clicca Annulla, ferma tutto
+        if (userInput === null) return; 
+        
+        let pageNum = parseInt(userInput);
+        
+        // Controllo validità del numero
+        if (isNaN(pageNum) || pageNum < 1 || pageNum > pages.length) {
+            alert("Numero di pagina non valido!");
+            return;
+        }
+
+        // Memorizza lo stato attuale per non far perdere il lavoro all'utente
+        const originalPage = currentPage;
+        const tempGrid = showGrid; 
+        showGrid = false; // Nasconde la griglia nell'immagine esportata
+        saveCurrentPageState();
+
+        // 2. Va alla pagina richiesta
+        currentPage = pageNum - 1; // L'array parte da 0
+        loadPageState();
+        
+        // Aspetta una frazione di secondo per caricare bene testi e immagini
+        await new Promise(r => setTimeout(r, 100));
+
+        // 3. Esporta in PNG e avvia il download
+        const a = document.createElement('a');
+        a.download = `Pagina_${pageNum}_DisegnoPro.png`;
+        a.href = mainCanvas.toDataURL('image/png');
+        a.click();
+
+        // 4. Riporta l'utente alla pagina in cui stava lavorando
+        currentPage = originalPage;
+        loadPageState();
+        showGrid = tempGrid;
+        render();
+    };
+
+
+
+    // --- UTILS PER TRASCINAMENTO FLUIDO SU MOBILE ---
+    function closeAll() { 
+        floatingTextBox.style.display = 'none';
+        floatingImgBox.style.display = 'none'; 
+        selectedTextIndex = null;
+        selectedImageIndex = null; 
+        render(); 
+    }
+    
+    function setTool(t, id) { 
+        tool = t; 
+        document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active')); 
+        document.getElementById(id).classList.add('active'); 
+        closeAll(); 
+    }
+    
+    // Funzione aggiornata per una completa compatibilità Mobile & Desktop
+    function makeDraggable(handle, box) {
+        let isDragging = false, ox, oy;
+
+        function startDrag(e) {
+            isDragging = true;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            ox = clientX - box.offsetLeft;
+            oy = clientY - box.offsetTop;
+            if (e.cancelable) e.preventDefault(); // Impedisce comportamenti strani (es. scroll page)
+        }
+
+        function moveDrag(e) {
+            if (!isDragging) return;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            box.style.left = (clientX - ox) + 'px';
+            box.style.top = (clientY - oy) + 'px';
+            if (e.cancelable) e.preventDefault();
+        }
+
+        function stopDrag() {
+            isDragging = false;
+        }
+
+        // Listener per Mouse / Pointer
+        handle.addEventListener('pointerdown', startDrag);
+        window.addEventListener('pointermove', moveDrag, { passive: false });
+        window.addEventListener('pointerup', stopDrag);
+
+        // Listener specifici Touch (per vecchi device o browser mobile)
+        handle.addEventListener('touchstart', startDrag, { passive: false });
+        window.addEventListener('touchmove', moveDrag, { passive: false });
+        window.addEventListener('touchend', stopDrag);
+    }
+    
+    makeDraggable(document.getElementById('textDragHandle'), floatingTextBox);
+    makeDraggable(document.getElementById('imgDragHandle'), floatingImgBox);
+
+    // Assegnazione Eventi Pulsanti
+    document.getElementById('btnUndo').onclick = undo;
+    document.getElementById('btnRedo').onclick = redo;
+    
+    document.getElementById('btnGrid').onclick = function() { 
+        showGrid = !showGrid; 
+        this.classList.toggle('active', showGrid); 
+        render(); 
+    };
+    
+    document.getElementById('btnMouse').onclick = () => setTool('mouse', 'btnMouse');
+    document.getElementById('btnBrush').onclick = () => setTool('brush', 'btnBrush');
+    document.getElementById('btnWatercolor').onclick = () => setTool('watercolor', 'btnWatercolor');
+    document.getElementById('btnHighlighter').onclick = () => setTool('highlighter', 'btnHighlighter');
+    document.getElementById('btnHighlighterLine').onclick = () => setTool('highlighter-line', 'btnHighlighterLine');
+    document.getElementById('btnBucket').onclick = () => setTool('bucket', 'btnBucket');
+    document.getElementById('btnEraser').onclick = () => setTool('eraser', 'btnEraser');
+    document.getElementById('btnLine').onclick = () => setTool('line', 'btnLine');
+    document.getElementById('btnCircle').onclick = () => setTool('circle', 'btnCircle');
+    document.getElementById('btnText').onclick = () => setTool('text', 'btnText');
+    document.getElementById('btnStamp').onclick = () => setTool('stamp', 'btnStamp');
+    document.getElementById('btnResetNum').onclick = () => { stampCounter = 1; };
+    document.getElementById('btnEyedropper').onclick = () => setTool('eyedropper', 'btnEyedropper');
+
+    // Scorciatoie da Tastiera
+    window.onkeydown = (e) => {
+        if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
+        if (e.ctrlKey && e.key === 'y') { e.preventDefault(); redo(); }
+    };
+
+    // Avvio Programma
+    setSize(); 
+    checkAutoSave();
+
+</script>
+</body>
+</html>
+
